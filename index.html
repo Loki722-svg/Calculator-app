@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<!-- Makes the app render at phone width and prevents pinch-zoom, like a native app -->
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1c1b1f">
+
+<!-- iOS-specific tags so it installs and behaves like a native app on iPhone/iPad -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Calculator">
+<link rel="apple-touch-icon" href="icon-192.png">
+
+<!-- The manifest is what makes Chrome/Edge/Android offer an "Install" prompt -->
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+
+<title>Calculator — Basic & Scientific</title>
+<style>
+  /* ---------- DESIGN TOKENS ---------- */
+  :root{
+    --bg: #1c1b1f;
+    --panel: #242229;
+    --lcd: #d9e4dd;
+    --lcd-text: #1f2e28;
+    --tape-text: #7c9284;
+    --key-dark: #2e2c33;
+    --key-dark-hover: #3a3742;
+    --key-light: #3a3742;
+    --accent-op: #ff6b4a;
+    --accent-op-hover: #ff8264;
+    --accent-eq: #4a9d7c;
+    --accent-eq-hover: #5cb890;
+    --sci-key: #514c5c;
+    --sci-key-hover: #615b72;
+    --font-display: 'JetBrains Mono', 'Courier New', monospace;
+    --font-ui: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body{
+    margin:0;
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background: radial-gradient(circle at 30% 20%, #26242b 0%, var(--bg) 60%);
+    font-family: var(--font-ui);
+  }
+
+  .calculator{
+    width: 340px;
+    background: var(--panel);
+    border-radius: 20px;
+    padding: 20px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+
+  /* Mode toggle tabs */
+  .mode-toggle{
+    display:flex;
+    gap:8px;
+    margin-bottom:14px;
+  }
+  .mode-toggle button{
+    flex:1;
+    padding:8px;
+    border:none;
+    border-radius:8px;
+    background: var(--key-dark);
+    color:#9d98a8;
+    font-family: var(--font-ui);
+    font-size: 12px;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    cursor:pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .mode-toggle button.active{
+    background: var(--sci-key);
+    color: #fff;
+  }
+
+  /* The "tape" — a signature touch: shows recent history like an old adding machine roll */
+  .tape{
+    height: 28px;
+    overflow: hidden;
+    font-family: var(--font-display);
+    font-size: 12px;
+    color: var(--tape-text);
+    text-align: right;
+    padding: 0 6px;
+    white-space: nowrap;
+  }
+
+  /* LCD-style display */
+  .display{
+    background: var(--lcd);
+    border-radius: 12px;
+    padding: 18px 16px;
+    margin-bottom: 16px;
+    text-align: right;
+    font-family: var(--font-display);
+    color: var(--lcd-text);
+    font-size: 36px;
+    overflow-x: auto;
+    white-space: nowrap;
+    min-height: 48px;
+  }
+
+  .keys{
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+
+  .keys.scientific{
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  button.key{
+    border: none;
+    border-radius: 10px;
+    padding: 16px 0;
+    font-family: var(--font-display);
+    font-size: 17px;
+    color: #fff;
+    background: var(--key-dark);
+    cursor: pointer;
+    transition: background 0.1s, transform 0.05s;
+  }
+  button.key:active{ transform: scale(0.95); }
+  button.key:hover{ background: var(--key-dark-hover); }
+
+  button.key.operator{ background: var(--accent-op); }
+  button.key.operator:hover{ background: var(--accent-op-hover); }
+
+  button.key.equals{ background: var(--accent-eq); grid-column: span 2; }
+  button.key.equals:hover{ background: var(--accent-eq-hover); }
+
+  button.key.sci{ background: var(--sci-key); font-size: 14px; }
+  button.key.sci:hover{ background: var(--sci-key-hover); }
+
+  button.key.wide{ grid-column: span 2; }
+
+  .hidden{ display:none; }
+</style>
+</head>
+<body>
+
+<div class="calculator">
+
+  <!-- Mode toggle: switch between Basic and Scientific keypads -->
+  <div class="mode-toggle">
+    <button id="basicTab" class="active">Basic</button>
+    <button id="sciTab">Scientific</button>
+  </div>
+
+  <!-- Tape: shows the last calculation for context -->
+  <div class="tape" id="tape">&nbsp;</div>
+
+  <!-- Main display -->
+  <div class="display" id="display">0</div>
+
+  <!-- BASIC KEYPAD -->
+  <div class="keys" id="basicKeys">
+    <button class="key" data-action="clear" style="grid-column: span 2;">C</button>
+    <button class="key operator" data-action="backspace">⌫</button>
+    <button class="key operator" data-value="/">÷</button>
+
+    <button class="key" data-value="7">7</button>
+    <button class="key" data-value="8">8</button>
+    <button class="key" data-value="9">9</button>
+    <button class="key operator" data-value="*">×</button>
+
+    <button class="key" data-value="4">4</button>
+    <button class="key" data-value="5">5</button>
+    <button class="key" data-value="6">6</button>
+    <button class="key operator" data-value="-">−</button>
+
+    <button class="key" data-value="1">1</button>
+    <button class="key" data-value="2">2</button>
+    <button class="key" data-value="3">3</button>
+    <button class="key operator" data-value="+">+</button>
+
+    <button class="key" data-value="0" style="grid-column: span 2;">0</button>
+    <button class="key" data-value=".">.</button>
+    <button class="key equals" data-action="equals" style="grid-column: span 1;">=</button>
+  </div>
+
+  <!-- SCIENTIFIC KEYPAD (hidden by default) -->
+  <div class="keys scientific hidden" id="sciKeys">
+    <button class="key sci" data-value="sin(">sin</button>
+    <button class="key sci" data-value="cos(">cos</button>
+    <button class="key sci" data-value="tan(">tan</button>
+    <button class="key sci" data-value="log(">log</button>
+    <button class="key sci" data-value="ln(">ln</button>
+
+    <button class="key sci" data-value="sqrt(">√</button>
+    <button class="key sci" data-value="^">x^y</button>
+    <button class="key sci" data-value="(">(</button>
+    <button class="key sci" data-value=")">)</button>
+    <button class="key sci" data-value="pi">π</button>
+
+    <button class="key" data-action="clear">C</button>
+    <button class="key operator" data-action="backspace">⌫</button>
+    <button class="key sci" data-value="!">x!</button>
+    <button class="key operator" data-value="/">÷</button>
+    <button class="key operator" data-value="*">×</button>
+
+    <button class="key" data-value="7">7</button>
+    <button class="key" data-value="8">8</button>
+    <button class="key" data-value="9">9</button>
+    <button class="key operator" data-value="-">−</button>
+    <button class="key operator" data-value="+">+</button>
+
+    <button class="key" data-value="4">4</button>
+    <button class="key" data-value="5">5</button>
+    <button class="key" data-value="6">6</button>
+    <button class="key" data-value="0">0</button>
+    <button class="key" data-value=".">.</button>
+
+    <button class="key" data-value="1">1</button>
+    <button class="key" data-value="2">2</button>
+    <button class="key" data-value="3">3</button>
+    <button class="key equals wide" data-action="equals">=</button>
+  </div>
+
+</div>
+
+<script>
+/* =========================================================
+   CALCULATOR LOGIC
+   ---------------------------------------------------------
+   Beginner notes:
+   - "expression" is a STRING we build up as the user clicks
+     buttons, e.g. "12+4*3"
+   - We only turn it into an actual number when they press "="
+   - We NEVER use raw eval() on user input in real apps (unsafe).
+     Instead we write our own small, safe evaluator below that
+     understands +, -, *, /, ^, parentheses, and functions like
+     sin/cos/log — this also teaches you how operator precedence
+     actually works under the hood.
+   ========================================================= */
+
+const displayEl = document.getElementById('display');
+const tapeEl = document.getElementById('tape');
+const basicKeys = document.getElementById('basicKeys');
+const sciKeys = document.getElementById('sciKeys');
+const basicTab = document.getElementById('basicTab');
+const sciTab = document.getElementById('sciTab');
+
+let expression = '';        // what we're building, e.g. "3+4*"
+let justEvaluated = false;  // true right after pressing "="
+
+// ---- Mode toggle ----
+basicTab.addEventListener('click', () => setMode('basic'));
+sciTab.addEventListener('click', () => setMode('sci'));
+
+function setMode(mode){
+  const isSci = mode === 'sci';
+  sciKeys.classList.toggle('hidden', !isSci);
+  basicKeys.classList.toggle('hidden', isSci);
+  sciTab.classList.toggle('active', isSci);
+  basicTab.classList.toggle('active', !isSci);
+}
+
+// ---- Wire up every button on the page ----
+document.querySelectorAll('.key').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const action = btn.dataset.action;
+    const value = btn.dataset.value;
+
+    if (action === 'clear'){
+      expression = '';
+      updateDisplay('0');
+    } else if (action === 'backspace'){
+      expression = expression.slice(0, -1);
+      updateDisplay(expression || '0');
+    } else if (action === 'equals'){
+      evaluateExpression();
+    } else if (value !== undefined){
+      // Typing a fresh digit right after "=" starts a new expression
+      if (justEvaluated && /[0-9.]/.test(value)) {
+        expression = '';
+      }
+      justEvaluated = false;
+      expression += value;
+      updateDisplay(expression);
+    }
+  });
+});
+
+function updateDisplay(text){
+  displayEl.textContent = text;
+}
+
+function evaluateExpression(){
+  try{
+    const result = safeEvaluate(expression);
+    tapeEl.textContent = expression + ' =';
+    expression = String(result);
+    updateDisplay(expression);
+    justEvaluated = true;
+  }catch(e){
+    updateDisplay('Error');
+    expression = '';
+  }
+}
+
+/* =========================================================
+   SAFE EXPRESSION EVALUATOR
+   ---------------------------------------------------------
+   This is a small "recursive descent parser" — a standard,
+   teachable technique. It reads the expression left-to-right
+   and respects normal math precedence:
+
+     parentheses > functions > power (^) > * and / > + and -
+
+   Each "parse_X" function handles one precedence level and
+   calls the next level down for its inner pieces.
+   ========================================================= */
+function safeEvaluate(expr){
+  // Replace friendly symbols with JS-evaluable forms
+  expr = expr.replace(/pi/g, Math.PI.toFixed(15));
+
+  let pos = 0;
+
+  function peek(){ return expr[pos]; }
+  function consume(){ return expr[pos++]; }
+
+  function parseExpression(){ // handles + and -
+    let value = parseTerm();
+    while (peek() === '+' || peek() === '-'){
+      const op = consume();
+      const rhs = parseTerm();
+      value = op === '+' ? value + rhs : value - rhs;
+    }
+    return value;
+  }
+
+  function parseTerm(){ // handles * and /
+    let value = parseFactor();
+    while (peek() === '*' || peek() === '/'){
+      const op = consume();
+      const rhs = parseFactor();
+      value = op === '*' ? value * rhs : value / rhs;
+    }
+    return value;
+  }
+
+  function parseFactor(){ // handles ^ (power), right-associative
+    let value = parseUnary();
+    if (peek() === '^'){
+      consume();
+      const rhs = parseFactor(); // right-associative: 2^3^2 = 2^(3^2)
+      value = Math.pow(value, rhs);
+    }
+    return value;
+  }
+
+  function parseUnary(){ // handles leading minus, e.g. -5
+    if (peek() === '-'){
+      consume();
+      return -parseUnary();
+    }
+    return parsePostfix();
+  }
+
+  function parsePostfix(){ // handles factorial, e.g. 5!
+    let value = parsePrimary();
+    while (peek() === '!'){
+      consume();
+      value = factorial(value);
+    }
+    return value;
+  }
+
+  function parsePrimary(){
+    // Parentheses
+    if (peek() === '('){
+      consume();
+      const value = parseExpression();
+      if (peek() === ')') consume();
+      return value;
+    }
+
+    // Scientific functions: sin( cos( tan( log( ln( sqrt(
+    const funcs = ['sin', 'cos', 'tan', 'log', 'ln', 'sqrt'];
+    for (const fn of funcs){
+      if (expr.startsWith(fn, pos)){
+        pos += fn.length;
+        if (peek() === '(') consume();
+        const arg = parseExpression();
+        if (peek() === ')') consume();
+        return applyFunction(fn, arg);
+      }
+    }
+
+    // Numbers (including decimals)
+    let start = pos;
+    while (/[0-9.]/.test(peek())) pos++;
+    if (start === pos) throw new Error('Unexpected character: ' + peek());
+    return parseFloat(expr.slice(start, pos));
+  }
+
+  function applyFunction(fn, arg){
+    // Trig functions take degrees here, since that's more intuitive for beginners
+    const rad = arg * Math.PI / 180;
+    switch(fn){
+      case 'sin': return Math.sin(rad);
+      case 'cos': return Math.cos(rad);
+      case 'tan': return Math.tan(rad);
+      case 'log': return Math.log10(arg);
+      case 'ln':  return Math.log(arg);
+      case 'sqrt':return Math.sqrt(arg);
+    }
+  }
+
+  function factorial(n){
+    if (n < 0 || !Number.isInteger(n)) throw new Error('Bad factorial');
+    let result = 1;
+    for (let i = 2; i <= n; i++) result *= i;
+    return result;
+  }
+
+  const result = parseExpression();
+  if (pos !== expr.length) throw new Error('Unexpected trailing input');
+
+  // Round tiny floating point errors, e.g. 0.30000000004 -> 0.3
+  return Math.round(result * 1e10) / 1e10;
+}
+
+/* =========================================================
+   PWA: SERVICE WORKER REGISTRATION
+   ---------------------------------------------------------
+   This tells the browser "here's a background script to run
+   for this page." Once registered, the browser knows this
+   page qualifies as an installable app and can cache it for
+   offline use. This only works over http(s):// or on
+   localhost — NOT when opening the file directly (file://).
+   ========================================================= */
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./service-worker.js')
+      .then(() => console.log('Service worker registered — app can now work offline.'))
+      .catch((err) => console.log('Service worker registration failed:', err));
+  });
+}
+</script>
+
+</body>
+</html>
